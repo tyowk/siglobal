@@ -1,0 +1,174 @@
+name: Release
+
+on:
+    push:
+        tags:
+            - "v*"
+
+permissions:
+    contents: read
+
+concurrency:
+    group: release-${{ github.ref }}
+    cancel-in-progress: false
+
+jobs:
+    verify:
+        name: Verify tagged source
+        runs-on: ubuntu-latest
+        steps:
+            - name: Check out source
+              uses: actions/checkout@v7
+
+            - name: Set up Go
+              uses: actions/setup-go@v6
+              with:
+                  go-version-file: go.mod
+                  check-latest: true
+                  cache: true
+
+            - name: Check Go formatting
+              run: test -z "$(gofmt -l $(git ls-files '*.go'))"
+
+            - name: Run Go tests, race tests, vet and build
+              run: |
+                  go test -count=1 ./...
+                  go test -race -count=1 ./...
+                  go vet ./...
+                  go build ./...
+
+            - name: Set up Node.js
+              uses: actions/setup-node@v7
+              with:
+                  node-version: 26
+                  cache: npm
+
+            - name: Check documentation and workflow formatting
+              run: |
+                  npm ci
+                  npm run format:check
+
+            - name: Test TypeScript SDK and packed exports
+              working-directory: clients/typescript
+              run: |
+                  npm ci
+                  npm run format:check
+                  npm run check
+                  npm test
+                  npm pack --pack-destination "$RUNNER_TEMP"
+                  package="$(find "$RUNNER_TEMP" -maxdepth 1 -type f -name 'siglobal-client-*.tgz' -print -quit)"
+                  test -n "$package"
+                  smoke_dir="$(mktemp -d "$RUNNER_TEMP/siglobal-package.XXXXXX")"
+                  cd "$smoke_dir"
+                  npm init -y >/dev/null
+                  npm install "$package" --ignore-scripts
+                  node --input-type=module -e 'import { SiGlobal, SiGlobalClient } from "@siglobal/client"; if (!SiGlobal || !SiGlobalClient) process.exit(1)'
+                  node -e 'const { SiGlobal, SiGlobalClient } = require("@siglobal/client"); if (!SiGlobal || !SiGlobalClient) process.exit(1)'
+
+            - name: Build examples against the package
+              working-directory: examples
+              run: |
+                  npm ci
+                  npm run build
+
+    build:
+        name: Build ${{ matrix.goos }}-${{ matrix.goarch }}
+        needs: verify
+        runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - goos: linux
+                      goarch: amd64
+                    - goos: linux
+                      goarch: arm64
+                    - goos: windows
+                      goarch: amd64
+                    - goos: windows
+                      goarch: arm64
+                    - goos: darwin
+                      goarch: amd64
+                    - goos: darwin
+                      goarch: arm64
+
+        steps:
+            - name: Check out source
+              uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0
+
+            - name: Set up Go
+              uses: actions/setup-go@v6
+              with:
+                  go-version-file: go.mod
+                  check-latest: true
+                  cache: true
+
+            - name: Build stripped binary
+              env:
+                  GOOS: ${{ matrix.goos }}
+                  GOARCH: ${{ matrix.goarch }}
+                  CGO_ENABLED: 0
+              run: |
+                  set -euo pipefail
+
+                  version="${GITHUB_REF_NAME#v}"
+                  package="siglobal_${version}_${GOOS}_${GOARCH}"
+                  mkdir -p dist "${package}"
+
+                  binary="siglobal"
+                  if [ "$GOOS" = "windows" ]; then
+                    binary="siglobal.exe"
+                  fi
+
+                  go build \
+                    -trimpath \
+                    -buildvcs=false \
+                    -ldflags="-s -w -buildid=" \
+                    -o "${package}/${binary}" \
+                    ./cmd/siglobal
+
+                  cp README.md .env.example "${package}/"
+
+                  if [ "$GOOS" = "windows" ]; then
+                    zip -9 -r "dist/${package}.zip" "${package}"
+                    zip -T "dist/${package}.zip"
+                  else
+                    tar -czf "dist/${package}.tar.gz" "${package}"
+                    tar -tzf "dist/${package}.tar.gz" >/dev/null
+                  fi
+
+            - name: Upload release package
+              uses: actions/upload-artifact@v4
+              with:
+                  name: siglobal-${{ matrix.goos }}-${{ matrix.goarch }}
+                  path: dist/*
+                  if-no-files-found: error
+                  retention-days: 1
+
+    publish:
+        name: Publish GitHub release
+        needs: build
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+        steps:
+            - name: Download release packages
+              uses: actions/download-artifact@v4
+              with:
+                  path: dist
+                  merge-multiple: true
+
+            - name: Generate SHA-256 checksums
+              working-directory: dist
+              run: sha256sum * > SHA256SUMS
+
+            - name: Publish release and attach binaries
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  gh release create "${GITHUB_REF_NAME}" dist/* \
+                    --repo "${GITHUB_REPOSITORY}" \
+                    --title "${GITHUB_REF_NAME}" \
+                    --generate-notes

@@ -1,0 +1,138 @@
+name: CI
+
+on:
+    push:
+        branches: [main, master]
+    pull_request:
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ci-${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    go:
+        name: Go tests and static checks
+        runs-on: ubuntu-latest
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@v7
+
+            - name: Set up Go
+              uses: actions/setup-go@v6
+              with:
+                  go-version-file: go.mod
+                  check-latest: true
+                  cache: true
+
+            - name: Check Go formatting
+              run: |
+                  files="$(gofmt -l $(git ls-files '*.go'))"
+                  if [ -n "$files" ]; then
+                      printf 'Go files need gofmt:\n%s\n' "$files"
+                      exit 1
+                  fi
+
+            - name: Run Go tests
+              run: go test -count=1 ./...
+
+            - name: Run Go race tests
+              run: go test -race -count=1 ./...
+
+            - name: Run go vet
+              run: go vet ./...
+
+    documentation-format:
+        name: Documentation and workflow formatting
+        runs-on: ubuntu-latest
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@v7
+
+            - name: Set up Node.js
+              uses: actions/setup-node@v7
+              with:
+                  node-version: 26
+                  cache: npm
+
+            - name: Install workspace dependencies
+              run: npm ci
+
+            - name: Check documentation, examples and workflow formatting
+              run: npm run format:check
+
+    typescript-sdk:
+        name: TypeScript SDK checks
+        runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                node-version: [18, 22, 26]
+        defaults:
+            run:
+                working-directory: clients/typescript
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@v7
+
+            - name: Set up Node.js
+              uses: actions/setup-node@v7
+              with:
+                  node-version: ${{ matrix.node-version }}
+                  cache: npm
+                  cache-dependency-path: clients/typescript/package-lock.json
+
+            - name: Install dependencies
+              run: npm ci
+
+            - name: Check TypeScript formatting
+              run: npm run format:check
+
+            - name: Type-check without emitting build output
+              run: npm run check
+
+            - name: Run SDK tests
+              run: npm test
+
+            - name: Smoke-test packed ESM and CommonJS exports
+              if: matrix.node-version == 26
+              run: |
+                  set -euo pipefail
+                  npm pack --pack-destination "$RUNNER_TEMP"
+                  package="$(find "$RUNNER_TEMP" -maxdepth 1 -type f -name 'siglobal-client-*.tgz' -print -quit)"
+                  test -n "$package"
+                  smoke_dir="$(mktemp -d "$RUNNER_TEMP/siglobal-package.XXXXXX")"
+                  cd "$smoke_dir"
+                  npm init -y >/dev/null
+                  npm install "$package" --ignore-scripts
+                  node --input-type=module -e 'import { SiGlobal, SiGlobalClient } from "@siglobal/client"; if (!SiGlobal || !SiGlobalClient) process.exit(1)'
+                  node -e 'const { SiGlobal, SiGlobalClient } = require("@siglobal/client"); if (!SiGlobal || !SiGlobalClient) process.exit(1)'
+
+    example:
+        name: Example bot type-check
+        runs-on: ubuntu-latest
+        defaults:
+            run:
+                working-directory: examples
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@v7
+
+            - name: Set up Node.js
+              uses: actions/setup-node@v7
+              with:
+                  node-version: 26
+                  cache: npm
+                  cache-dependency-path: examples/package-lock.json
+
+            - name: Install SDK build dependencies
+              run: npm ci --prefix ../clients/typescript
+
+            - name: Install dependencies
+              run: npm ci
+
+            - name: Build SDK package and examples
+              run: npm run build

@@ -1,0 +1,21 @@
+{
+	"name": "siglobal-discord-bot-example",
+	"private": true,
+	"type": "module",
+	"engines": {
+		"node": ">=22"
+	},
+	"scripts": {
+		"start": "node scripts/run-all.mjs",
+		"build": "npm run build:sdk && tsc -p tsconfig.json",
+		"build:sdk": "npm run build --prefix ../clients/typescript"
+	},
+	"dependencies": {
+		"@siglobal/client": "file:../clients/typescript",
+		"discord.js": "^14.25.1"
+	},
+	"devDependencies": {
+		"@types/node": "^24.10.0",
+		"typescript": "^5.9.3"
+	}
+}

@@ -1,0 +1,42 @@
+{
+	"op": "message_create",
+	"id": "event-001",
+	"data": {
+		"ownership_generation": 5,
+		"message": {
+			"message_id": "1234567890123456789",
+			"guild_id": "100",
+			"channel_id": "1001",
+			"author": {
+				"id": "42",
+				"username": "alice",
+				"global_name": "Alice",
+				"avatar_url": "https://cdn.discordapp.com/avatars/42/a.png"
+			},
+			"content": "Hello global chat!",
+			"attachments": [
+				{
+					"id": "7",
+					"filename": "cat.png",
+					"content_type": "image/png",
+					"size": 1234,
+					"width": 640,
+					"height": 480,
+					"url": "https://cdn.discordapp.com/attachments/1/2/cat.png",
+					"proxy_url": "https://media.discordapp.net/attachments/1/2/cat.png"
+				}
+			],
+			"embeds": [{ "title": "Example" }],
+			"stickers": [
+				{
+					"id": "9",
+					"name": "party",
+					"format_type": 4,
+					"url": "https://media.discordapp.net/stickers/9.gif"
+				}
+			],
+			"reference": { "message_id": "1234567890123456000", "author_id": "77" },
+			"timestamp": 1790000000
+		}
+	}
+}

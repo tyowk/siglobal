@@ -1,0 +1,16 @@
+/data/
+/bin/
+*.db
+*.db-wal
+*.db-shm
+
+node_modules/
+
+# Build outputs
+clients/typescript/dist/
+examples/dist/
+
+# Local env/state
+.env
+examples/.env
+examples/.data/

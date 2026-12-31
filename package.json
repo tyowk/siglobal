@@ -1,0 +1,17 @@
+{
+	"name": "siglobal-workspace",
+	"private": true,
+	"description": "Workspace scripts for SiGlobal",
+	"scripts": {
+		"build": "npm --prefix clients/typescript run build",
+		"check": "npm --prefix clients/typescript run check",
+		"test": "npm --prefix clients/typescript run test",
+		"format": "prettier --write \"package.json\" \"README.md\" \"docs/**/*.md\" \"clients/go/README.md\" \"clients/typescript/README.md\" \"clients/protocol-fixtures/*.json\" \"clients/typescript/*.json\" \"examples/*.json\" \"examples/**/*.ts\" \"examples/**/*.mjs\" \".github/workflows/*.yml\" && npm --prefix clients/typescript run format",
+		"format:check": "prettier --check \"package.json\" \"README.md\" \"docs/**/*.md\" \"clients/go/README.md\" \"clients/typescript/README.md\" \"clients/protocol-fixtures/*.json\" \"clients/typescript/*.json\" \"examples/*.json\" \"examples/**/*.ts\" \"examples/**/*.mjs\" \".github/workflows/*.yml\""
+	},
+	"devDependencies": {
+		"esbuild": "^0.28.2",
+		"prettier": "^3.10.3",
+		"typescript": "^7.1.2"
+	}
+}
